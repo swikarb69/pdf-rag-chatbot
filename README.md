@@ -83,7 +83,7 @@ pdf-rag-chatbot/
 ### 1. Clone the repo
 
 ```bash
-git clone https://github.com/your-username/pdf-rag-chatbot.git
+git clone https://github.com/swikarb69/pdf-rag-chatbot.git
 cd pdf-rag-chatbot
 ```
 
