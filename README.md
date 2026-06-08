@@ -1,51 +1,86 @@
-# 🧠 DocMind — PDF Intelligence Platform
+<div align="center">
 
-A production-ready **Retrieval-Augmented Generation (RAG)** chatbot that lets you upload PDFs and ask questions in natural language. Built with Gemini 2.5 Flash, FAISS, and Streamlit.
+# 🧠 DocMind
+### PDF Intelligence Platform
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
-![Streamlit](https://img.shields.io/badge/Streamlit-1.35%2B-red)
-![License](https://img.shields.io/badge/License-MIT-green)
+**Upload PDFs. Ask anything. Get cited answers — instantly.**
+
+[![Live Demo](https://img.shields.io/badge/🚀%20Live%20Demo-DocMind-4f8aff?style=for-the-badge)](https://swikarb69-pdf-chatbot.streamlit.app/)
+[![GitHub](https://img.shields.io/badge/GitHub-swikarb69-181717?style=for-the-badge&logo=github)](https://github.com/swikarb69/pdf-rag-chatbot)
+[![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.35+-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io)
+[![License](https://img.shields.io/badge/License-MIT-34d399?style=for-the-badge)](LICENSE)
+
+<br/>
+
+> A production-ready **Retrieval-Augmented Generation (RAG)** pipeline that lets you chat with your PDFs using Gemini 2.5 Flash, semantic search, and a FAISS vector database.
+
+<br/>
+
+[**🌐 Try it Live →**](https://swikarb69-pdf-chatbot.streamlit.app/)
+
+</div>
 
 ---
 
 ## ✨ Features
 
-- 📄 **Multi-PDF upload** — process multiple documents at once
-- 🧠 **FAISS vector index** — fast semantic search over your documents
-- 💬 **Conversational chat** — ask anything, get cited answers
-- 📝 **AI summary** — one-click executive summary of any document
-- 🔑 **Keyword extraction** — automatic top-keyword detection
-- 💾 **Persistent storage** — index and chat history saved to disk, survives restarts
-- ⚡ **Retry logic** — graceful handling of Gemini API rate limits
-- 📥 **Export chat** — download your conversation as a `.txt` file
+| | Feature | Description |
+|---|---|---|
+| 📄 | **Multi-PDF Upload** | Process multiple documents simultaneously |
+| 🧠 | **FAISS Vector Index** | Lightning-fast semantic search across your corpus |
+| 💬 | **Conversational Chat** | Natural language Q&A with source citations |
+| 📝 | **AI Summary** | One-click executive summary of any document |
+| 🔑 | **Keyword Extraction** | Automatic top-keyword detection with stopword filtering |
+| 💾 | **Persistent Storage** | Index & chat history saved to disk — survives restarts |
+| ⚡ | **Retry Logic** | Exponential backoff for Gemini API rate limits |
+| 📥 | **Export Chat** | Download full conversation as `.txt` |
+| 🎛️ | **Runtime Config** | Adjust Top-K, chunk size & overlap live from the sidebar |
 
 ---
 
 ## 🏗️ Architecture
 
 ```
-PDF Upload
-    │
-    ▼
-Text Extraction (pypdf)
-    │
-    ▼
-Text Chunking (sliding window)
-    │
-    ▼
-Embeddings (gemini-embedding-001)
-    │
-    ▼
-FAISS Index ◄──── saved to data/faiss_index.index
-    │
-    ▼
-User Question ──► Embed Question ──► Retrieve Top-K Chunks
-                                              │
-                                              ▼
-                                    Gemini 2.5 Flash (RAG)
-                                              │
-                                              ▼
-                                         Answer + Citations
+┌─────────────────────────────────────────────────────────┐
+│                      PDF Upload                         │
+└─────────────────────┬───────────────────────────────────┘
+                      │
+                      ▼
+┌─────────────────────────────────────────────────────────┐
+│              Text Extraction  (pypdf)                   │
+└─────────────────────┬───────────────────────────────────┘
+                      │
+                      ▼
+┌─────────────────────────────────────────────────────────┐
+│         Sliding-Window Chunking  (1000 chars)           │
+└─────────────────────┬───────────────────────────────────┘
+                      │
+                      ▼
+┌─────────────────────────────────────────────────────────┐
+│       Embeddings  (gemini-embedding-001 · 3072D)        │
+└─────────────────────┬───────────────────────────────────┘
+                      │
+                      ▼
+┌─────────────────────────────────────────────────────────┐
+│        FAISS Index  ◄── saved to data/ on disk          │
+└──────┬──────────────────────────────────────────────────┘
+       │
+       │   User Question
+       │        │
+       │        ▼
+       │   Embed Question
+       │        │
+       │        ▼
+       └──► Retrieve Top-K Chunks
+                │
+                ▼
+       ┌─────────────────┐
+       │ Gemini 2.5 Flash│  ◄── RAG prompt with context
+       └────────┬────────┘
+                │
+                ▼
+       Answer + Source Citations
 ```
 
 ---
@@ -55,25 +90,25 @@ User Question ──► Embed Question ──► Retrieve Top-K Chunks
 ```
 pdf-rag-chatbot/
 │
-├── app.py                  # Main Streamlit application
+├── 📄 app.py                  # Main Streamlit application
 │
-├── utils/
-│   ├── chatbot.py          # Gemini generation with retry logic
-│   ├── embeddings.py       # Gemini embedding-001
-│   ├── pdf_loader.py       # PDF text extraction
-│   ├── retriever.py        # FAISS nearest-neighbour retrieval
-│   ├── text_splitter.py    # Sliding-window chunking
-│   └── vector_store.py     # FAISS index creation
+├── 📂 utils/
+│   ├── chatbot.py             # Gemini generation + retry logic
+│   ├── embeddings.py          # gemini-embedding-001 wrapper
+│   ├── pdf_loader.py          # PDF text extraction (pypdf)
+│   ├── retriever.py           # FAISS nearest-neighbour retrieval
+│   ├── text_splitter.py       # Sliding-window chunking
+│   └── vector_store.py        # FAISS index creation
 │
-├── data/                   # Auto-created at runtime (gitignored)
-│   ├── faiss_index.index
-│   ├── chunks.pkl
-│   ├── metadata.pkl
-│   └── chat_history.json
+├── 📂 data/                   # Auto-created at runtime (gitignored)
+│   ├── faiss_index.index      # Persisted FAISS index
+│   ├── chunks.pkl             # Persisted text chunks
+│   ├── metadata.pkl           # Per-document metadata
+│   └── chat_history.json      # Persisted conversation
 │
-├── requirements.txt
-├── .env.example
-└── .gitignore
+├── 📄 requirements.txt
+├── 📄 .env.example
+└── 📄 .gitignore
 ```
 
 ---
@@ -83,7 +118,7 @@ pdf-rag-chatbot/
 ### 1. Clone the repo
 
 ```bash
-git clone https://github.com/your-username/pdf-rag-chatbot.git
+git clone https://github.com/swikarb69/pdf-rag-chatbot.git
 cd pdf-rag-chatbot
 ```
 
@@ -106,9 +141,9 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `.env` and add your [Google AI Studio](https://aistudio.google.com/app/apikey) key:
+Edit `.env` and paste your [Google AI Studio](https://aistudio.google.com/app/apikey) key:
 
-```
+```env
 GOOGLE_API_KEY=your_key_here
 ```
 
@@ -124,36 +159,46 @@ Open [http://localhost:8501](http://localhost:8501) in your browser.
 
 ## ⚙️ Configuration
 
-All retrieval settings are adjustable in the sidebar at runtime — no code changes needed:
+All settings are adjustable **live from the sidebar** — no code changes needed:
 
-| Setting | Default | Description |
-|---|---|---|
-| Top-K Chunks | 3 | Number of chunks retrieved per question |
-| Chunk Size | 1000 | Characters per chunk |
-| Chunk Overlap | 200 | Overlap between consecutive chunks |
+| Setting | Default | Range | Description |
+|---|---|---|---|
+| Top-K Chunks | 3 | 1 – 8 | Chunks retrieved per question |
+| Chunk Size | 1000 | 400 – 2000 | Characters per chunk |
+| Chunk Overlap | 200 | 0 – 400 | Overlap between chunks |
 
 ---
 
 ## 🔧 Tech Stack
 
-| Component | Technology |
+| Layer | Technology |
 |---|---|
 | LLM | Gemini 2.5 Flash (`google-genai`) |
-| Embeddings | `gemini-embedding-001` (3072D) |
+| Embeddings | `gemini-embedding-001` · 3072 dimensions |
 | Vector Store | FAISS (`faiss-cpu`) |
 | PDF Parsing | `pypdf` |
 | Frontend | Streamlit |
+| Persistence | `pickle` + `json` |
 
 ---
 
 ## 📌 Notes
 
-- The `data/` folder is gitignored — the FAISS index and chat history live locally only
-- On first run with existing `data/` files, the index and chat history are automatically restored
-- Gemini API calls include exponential backoff retry (up to 4 attempts) for 503 errors
+- `data/` is gitignored — the FAISS index and chat history are local only
+- On app restart, the index and chat history auto-restore from disk — no need to re-upload
+- Gemini API calls use **exponential backoff** (2s → 4s → 8s → 16s) for 503 overload errors
+- Python 3.11 recommended — 3.12+ may have FAISS compatibility issues
+
+---
+
+## 👤 Author
+
+**Swikar Bhattarai**
+- GitHub: [@swikarb69](https://github.com/swikarb69)
+- LinkedIn: [Swikar Bhattarai](https://linkedin.com/in/swikar-bhattarai-11178b240)
 
 ---
 
 ## 📄 License
 
-MIT
+MIT — free to use, modify, and distribute with attribution.
