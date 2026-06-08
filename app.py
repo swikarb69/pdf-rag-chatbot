@@ -584,10 +584,24 @@ def export_chat_history() -> bytes:
 # ─────────────────────────────────────────────
 
 with st.sidebar:
-    st.markdown('<div class="sidebar-logo">🧠 DocMind</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sidebar-logo">Swikarb69</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sidebar-logo">Presents</div>', unsafe_allow_html=True)
+    st.markdown('''
+        <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.1rem;">
+            <svg width="28" height="28" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="brainGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" style="stop-color:#4f8aff"/>
+                        <stop offset="50%" style="stop-color:#a78bfa"/>
+                        <stop offset="100%" style="stop-color:#34d399"/>
+                    </linearGradient>
+                </defs>
+                <text y="78" font-size="80" fill="url(#brainGrad)">🧠</text>
+            </svg>
+            <span class="sidebar-logo" style="margin:0;">DocMind</span>
+        </div>
+    ''', unsafe_allow_html=True)
     st.markdown('<div class="sidebar-tagline">PDF Intelligence · RAG Pipeline</div>', unsafe_allow_html=True)
-
-    st.markdown('<div class="sidebar-label">📂 Upload PDFs</div>', unsafe_allow_html=True)
 
     uploaded_files = st.file_uploader(
         "Upload one or more PDFs",
