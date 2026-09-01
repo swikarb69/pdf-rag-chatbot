@@ -4,13 +4,14 @@ import datetime
 import io
 import re
 import pickle
+import hashlib
 import faiss
 from pathlib import Path
 from collections import Counter
 
 from utils.pdf_loader import extract_text_from_pdf
 from utils.text_splitter import chunk_text
-from utils.embeddings import get_embedding
+from utils.embeddings import get_embedding, get_embeddings_batch
 from utils.vector_store import create_faiss_index
 from utils.retriever import retrieve_chunks
 from utils.chatbot import ask_gemini
@@ -472,33 +473,78 @@ INDEX_PATH    = DATA_DIR / "faiss_index.index"
 CHUNKS_PATH   = DATA_DIR / "chunks.pkl"
 METADATA_PATH = DATA_DIR / "metadata.pkl"
 HISTORY_PATH  = DATA_DIR / "chat_history.json"
+EMBED_PATH    = DATA_DIR / "embeddings.pkl"
+
+
+def compute_corpus_hash(chunks: list, chunk_size: int, overlap: int) -> str:
+    """Compute a deterministic SHA-256 hash for document content and chunk config."""
+    hasher = hashlib.sha256()
+    hasher.update(str(chunk_size).encode("utf-8"))
+    hasher.update(str(overlap).encode("utf-8"))
+    hasher.update("gemini-embedding-001".encode("utf-8"))
+    for chunk in chunks:
+        hasher.update(chunk.encode("utf-8"))
+    return hasher.hexdigest()
 
 
 def save_index(index, chunks, metadata):
-    faiss.write_index(index, str(INDEX_PATH))
-    with open(CHUNKS_PATH,   "wb") as f: pickle.dump(chunks,   f)
-    with open(METADATA_PATH, "wb") as f: pickle.dump(metadata, f)
+    try:
+        faiss.write_index(index, str(INDEX_PATH))
+        with open(CHUNKS_PATH,   "wb") as f: pickle.dump(chunks,   f)
+        with open(METADATA_PATH, "wb") as f: pickle.dump(metadata, f)
+    except Exception as e:
+        st.warning(f"Could not persist FAISS index: {e}")
+
+
+def save_embeddings(embeddings: list, corpus_hash: str):
+    try:
+        data = {"embeddings": embeddings, "hash": corpus_hash}
+        with open(EMBED_PATH, "wb") as f:
+            pickle.dump(data, f)
+    except Exception as e:
+        st.warning(f"Could not persist embeddings cache: {e}")
+
+
+def load_embeddings_from_disk(expected_hash: str):
+    if EMBED_PATH.exists():
+        try:
+            with open(EMBED_PATH, "rb") as f:
+                data = pickle.load(f)
+                if isinstance(data, dict) and data.get("hash") == expected_hash:
+                    return data.get("embeddings")
+        except Exception:
+            pass
+    return None
 
 
 def load_index_from_disk():
     """Return (index, chunks, metadata) from disk, or (None, None, None)."""
     if INDEX_PATH.exists() and CHUNKS_PATH.exists() and METADATA_PATH.exists():
-        index = faiss.read_index(str(INDEX_PATH))
-        with open(CHUNKS_PATH,   "rb") as f: chunks   = pickle.load(f)
-        with open(METADATA_PATH, "rb") as f: metadata = pickle.load(f)
-        return index, chunks, metadata
+        try:
+            index = faiss.read_index(str(INDEX_PATH))
+            with open(CHUNKS_PATH,   "rb") as f: chunks   = pickle.load(f)
+            with open(METADATA_PATH, "rb") as f: metadata = pickle.load(f)
+            return index, chunks, metadata
+        except Exception:
+            pass
     return None, None, None
 
 
 def save_chat_history(history):
-    with open(HISTORY_PATH, "w", encoding="utf-8") as f:
-        json.dump(history, f, ensure_ascii=False, indent=2)
+    try:
+        with open(HISTORY_PATH, "w", encoding="utf-8") as f:
+            json.dump(history, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        st.warning(f"Could not save chat history: {e}")
 
 
 def load_chat_history_from_disk():
     if HISTORY_PATH.exists():
-        with open(HISTORY_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
+        try:
+            with open(HISTORY_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
     return []
 
 
@@ -699,7 +745,12 @@ if file_names != cached_names:
     metadata_list   = []
 
     for f in uploaded_files:
-        raw_text  = extract_text_from_pdf(f)
+        try:
+            raw_text = extract_text_from_pdf(f)
+        except Exception as e:
+            st.error(f"Error processing file {f.name}: {e}")
+            continue
+
         doc_chunks = chunk_text(raw_text, chunk_size=chunk_size, overlap=overlap)
 
         metadata_list.append({
@@ -806,8 +857,11 @@ with col_sum:
     with st.expander("📝 AI Summary"):
         if st.button("Generate Summary"):
             with st.spinner("Summarising…"):
-                summary = get_summary(all_text)
-                st.session_state["summary"] = summary
+                try:
+                    summary = get_summary(all_text)
+                    st.session_state["summary"] = summary
+                except Exception as e:
+                    st.error(f"Failed to generate summary: {e}")
 
         if "summary" in st.session_state:
             st.markdown(f'<div class="summary-box">{st.session_state["summary"]}</div>', unsafe_allow_html=True)
@@ -851,21 +905,33 @@ if st.session_state.index is None:
 
     if st.button("⚡ Generate Embeddings & Build FAISS Index", use_container_width=True):
         with st.spinner("Generating embeddings — this may take a moment…"):
-            embeddings = []
-            progress   = st.progress(0)
+            progress = st.progress(0.0)
 
-            for i, chunk in enumerate(all_chunks):
-                embeddings.append(get_embedding(chunk))
-                progress.progress((i + 1) / len(all_chunks))
+            def p_callback(completed, total):
+                if total > 0:
+                    progress.progress(completed / total)
 
-            index = create_faiss_index(embeddings)
-            st.session_state.index  = index
-            st.session_state.chunks = all_chunks
+            try:
+                corpus_hash = compute_corpus_hash(all_chunks, chunk_size, overlap)
+                cached_embeds = load_embeddings_from_disk(corpus_hash)
 
-            # ── Persist to disk ──
-            save_index(index, all_chunks, metadata)
+                if cached_embeds is not None:
+                    embeddings = cached_embeds
+                    progress.progress(1.0)
+                else:
+                    embeddings = get_embeddings_batch(all_chunks, progress_callback=p_callback)
+                    save_embeddings(embeddings, corpus_hash)
 
-        st.success(f"✅ FAISS Index built · {len(all_chunks)} vectors · {len(embeddings[0])}D")
+                index = create_faiss_index(embeddings)
+                st.session_state.index  = index
+                st.session_state.chunks = all_chunks
+
+                # Persist index to disk
+                save_index(index, all_chunks, metadata)
+                st.success(f"✅ FAISS Index built · {len(all_chunks)} vectors · {len(embeddings[0])}D")
+            except Exception as e:
+                st.error(f"Failed to build knowledge base: {e}")
+
         st.rerun()
 
 else:
@@ -891,7 +957,7 @@ else:
         st.session_state.index  = None
         st.session_state.chunks = None
         # Remove stale disk files so they don't auto-reload
-        for p in [INDEX_PATH, CHUNKS_PATH, METADATA_PATH]:
+        for p in [INDEX_PATH, CHUNKS_PATH, METADATA_PATH, EMBED_PATH]:
             if p.exists(): p.unlink()
         st.rerun()
 
@@ -978,37 +1044,35 @@ if ask_btn and question.strip():
     })
 
     with st.spinner("Searching knowledge base…"):
-        q_embedding = get_embedding(question)
-
-        relevant_chunks = retrieve_chunks(
-            q_embedding,
-            st.session_state.index,
-            st.session_state.chunks,
-            k=top_k
-        )
-
-        # Find chunk indices for citations
-        chunk_indices = []
-        for rc in relevant_chunks:
-            try:
-                idx = st.session_state.chunks.index(rc)
-                chunk_indices.append(str(idx + 1))
-            except ValueError:
-                pass
-
-        context = "\n\n".join(relevant_chunks)
         try:
-            answer = ask_gemini(question, context)
-        except RuntimeError as e:
-            answer = f"⚠️ {e}"
-            chunk_indices = []
+            q_embedding = get_embedding(question)
+
+            relevant_chunks, chunk_indices = retrieve_chunks(
+                q_embedding,
+                st.session_state.index,
+                st.session_state.chunks,
+                k=top_k
+            )
+
+            # Direct O(1) index lookup for 1-based display citations
+            display_citations = [str(i + 1) for i in chunk_indices]
+
+            context = "\n\n".join(relevant_chunks)
+            if context.strip():
+                answer = ask_gemini(question, context)
+            else:
+                answer = "I could not find relevant information in the uploaded documents."
+                display_citations = []
+        except Exception as e:
+            answer = f"⚠️ Unable to answer: {e}"
+            display_citations = []
 
     ts_reply = datetime.datetime.now().isoformat()
 
     st.session_state.chat_history.append({
         "role":      "assistant",
         "content":   answer,
-        "sources":   chunk_indices,
+        "sources":   display_citations,
         "timestamp": ts_reply,
     })
 
