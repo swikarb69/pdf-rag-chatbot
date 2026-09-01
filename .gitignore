@@ -20,11 +20,13 @@ env/
 # Jupyter
 .ipynb_checkpoints/
 
-# Persisted data (large binary files — don't commit to git)
+# Persisted data & caches (large binary files — don't commit to git)
 data/faiss_index.index
 data/chunks.pkl
 data/metadata.pkl
 data/chat_history.json
+data/embeddings.pkl
+data/*.pkl
 
 # PDFs uploaded by users
 data/*.pdf
